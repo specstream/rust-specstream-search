@@ -1,0 +1,22 @@
+[package]
+name = "rust-specstream-search"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Live web search, page extraction and the Google CSE, Bing, Tavily and Exa APIs on SpecStream"
+repository = "https://github.com/specstream/rust-specstream-search"
+homepage = "https://specstream.ai/search-api"
+publish = false
+
+[lib]
+name = "specstream"
+path = "src/lib.rs"
+
+[[bin]]
+name = "specstream"
+path = "src/main.rs"
+
+[dependencies]
+ureq = { version = "2.12", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
