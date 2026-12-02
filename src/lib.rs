@@ -12,7 +12,7 @@
 //! # Ok::<(), specstream::Error>(())
 //! ```
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -44,34 +44,43 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// A field the API may send as null or leave out reads as its default ("" for text).
+fn null_default<'de, D, T>(d: D) -> std::result::Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
 /// One result of the native Search API.
 #[derive(Debug, Deserialize)]
 pub struct Source {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub snippet: String,
     pub published: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct SearchResult {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub sources: Vec<Source>,
 }
 
 /// One page read by the Extract API, its text as Markdown.
 #[derive(Debug, Deserialize)]
 pub struct Page {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub text: String,
 }
 
@@ -80,6 +89,7 @@ pub struct Page {
 pub struct Dialect {
     pub id: String,
     pub name: String,
+    #[serde(default, deserialize_with = "null_default")]
     pub kind: String,
     /// The address it replaces; none for self-hosted ones such as SearXNG and Open WebUI.
     pub replaces: Option<String>,
@@ -89,7 +99,9 @@ pub struct Dialect {
 #[derive(Debug, Deserialize)]
 pub struct List {
     pub page: String,
+    #[serde(default, deserialize_with = "null_default")]
     pub title: String,
+    #[serde(default, deserialize_with = "null_default")]
     pub rows: u64,
 }
 
@@ -203,5 +215,19 @@ impl Client {
         let req = self.get("/v1/data/lists/search").query("q", q).query("limit", &limit.to_string());
         let reply = self.send(req, None)?;
         serde_json::from_value(reply["lists"].clone()).map_err(|e| Error::Transport(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn null_and_missing_fields_read_as_empty() {
+        let page: Page = serde_json::from_value(json!({"url": "https://a.example", "status": null, "title": null})).unwrap();
+        assert_eq!((page.status.as_str(), page.title.as_str(), page.text.as_str()), ("", "", ""));
+        let found: SearchResult = serde_json::from_value(json!({"sources": [{"title": null, "url": "https://b.example", "published": null}]})).unwrap();
+        assert_eq!(found.sources[0].title, "");
+        assert!(found.sources[0].published.is_none());
     }
 }
